@@ -1,5 +1,25 @@
 pipeline {
-    agent any
+    agent {
+        kubernetes {
+            yaml """
+        apiVersion: v1
+        kind: Pod
+        spec:
+        containers:
+        - name: jnlp
+            image: jenkins/inbound-agent
+            tty: true
+        - name: docker
+            image: docker:27-dind
+            securityContext:
+            privileged: true
+            args: ["--storage-driver=vfs"]
+            env:
+            - name: DOCKER_TLS_CERTDIR
+            value: ""
+        """
+        }
+    }
 
     parameters {
         string(name: 'APP_PARM', defaultValue: 'docker-app-demo', description: 'Application Name')
@@ -10,11 +30,19 @@ pipeline {
         DOCKERHUB_USER = 'lizaaliza'
     }
 
+
+
     stages {
         stage('Build') {
             steps {
-                echo 'Building Docker Image...'
-                sh "docker build -t ${env.DOCKERHUB_USER}/${env.APP_NAME}:${env.BUILD_NUMBER} -t ${env.DOCKERHUB_USER}/${env.APP_NAME}:latest ."
+                container('docker'){
+                    echo 'Building Docker Image...'
+                    sh '''
+                        for i in $(seq 1 3); do docker info >/dev/null 2>&1 && exit 0; sleep 2; done
+                        echo "docker daemon did not start"; docker info; exit 1
+                    '''
+                    sh "docker build -t ${env.DOCKERHUB_USER}/${env.APP_NAME}:${env.BUILD_NUMBER} -t ${env.DOCKERHUB_USER}/${env.APP_NAME}:latest ."
+                }
             }
         }
 
@@ -27,13 +55,15 @@ pipeline {
 
         stage('Deploy') {
             steps {
-                echo 'Deploying to Docker Hub...'
-                withCredentials([usernamePassword(credentialsId: 'liza-dockerhub', usernameVariable: 'USER', passwordVariable: 'PASS')]) {
-                    sh '''
-                        echo "$PASS" | docker login -u "$USER" --password-stdin
-                        docker push ${DOCKERHUB_USER}/${APP_NAME}:${BUILD_NUMBER}
-                        docker push ${DOCKERHUB_USER}/${APP_NAME}:latest
-                    '''
+                container('docker'){
+                    echo 'Deploying to Docker Hub...'
+                    withCredentials([usernamePassword(credentialsId: 'liza-dockerhub', usernameVariable: 'USER', passwordVariable: 'PASS')]) {
+                        sh '''
+                            echo "$PASS" | docker login -u "$USER" --password-stdin
+                            docker push ${DOCKERHUB_USER}/${APP_NAME}:${BUILD_NUMBER}
+                            docker push ${DOCKERHUB_USER}/${APP_NAME}:latest
+                        '''
+                    }
                 }
             }
         }
@@ -55,7 +85,7 @@ pipeline {
                     helm template env-qa helmchart -f env/qa/${APP_NAME}.yaml
                     git config user.name "Jenkins User"
                     git config user.email "jenkins@user.com"
-                    git add helmchart/values.yaml env/qa
+                    git add helmchart/${APP_NAME}.yaml env/qa
                     git commit -m "Update image tag to ${BUILD_NUMBER} [skip ci]" || echo "Tag number updated"
                     git push https://${GIT_USER}:${GIT_TOKEN}@github.com/LizaSaitov/GitOps-Project.git main
                 '''
@@ -64,4 +94,3 @@ pipeline {
     }
     }
 }
- 
