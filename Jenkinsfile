@@ -5,18 +5,21 @@ pipeline {
         apiVersion: v1
         kind: Pod
         spec:
-        containers:
-        - name: jnlp
+          containers:
+          - name: jnlp
             image: jenkins/inbound-agent
-            tty: true
-        - name: docker
+          - name: docker
             image: docker:27-dind
             securityContext:
-            privileged: true
+              privileged: true
             args: ["--storage-driver=vfs"]
             env:
             - name: DOCKER_TLS_CERTDIR
-            value: ""
+              value: ""
+          - name: helm
+	    image: alpine/helm:3.14.4
+	    command: ["cat"]
+            tty: true
         """
         }
     }
@@ -30,7 +33,13 @@ pipeline {
         DOCKERHUB_USER = 'lizaaliza'
     }
 
-
+    stages {
+        stage('Checkout') {
+            steps {
+		checkout scm
+	    }
+	}
+	
 
     stages {
         stage('Build') {
@@ -45,6 +54,15 @@ pipeline {
                 }
             }
         }
+
+        stage('Security Scan') {
+            steps {
+                container('docker'){
+                    sh "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.56.2 image --severity HIGH,CRITICAL --exit-code 1 ${env.DOCKERHUB_USER}/${env.APP_NAME}:${env.BUILD_NUMBER}"
+                }
+            }
+        }
+
 
         stage('Test') {
             steps {
@@ -85,7 +103,7 @@ pipeline {
                     helm template env-qa helmchart -f env/qa/${APP_NAME}.yaml
                     git config user.name "Jenkins User"
                     git config user.email "jenkins@user.com"
-                    git add helmchart/${APP_NAME}.yaml env/qa
+                    git add env/${APP_NAME}.yaml 
                     git commit -m "Update image tag to ${BUILD_NUMBER} [skip ci]" || echo "Tag number updated"
                     git push https://${GIT_USER}:${GIT_TOKEN}@github.com/LizaSaitov/GitOps-Project.git main
                 '''
