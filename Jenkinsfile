@@ -26,13 +26,13 @@ pipeline {
 
     parameters {
         string(name: 'APP_PARM', defaultValue: 'docker-app-demo', description: 'Application Name')
-	string(name: 'APP_DEPARTMENT', defaultValue: 'hr', description: 'Department Name')
+        string(name: 'APP_DEPARTMENT', defaultValue: 'hr', description: 'Department Name')
     }
 
     environment {
         APP_NAME = "${params.APP_PARM}"
         DOCKERHUB_USER = 'lizaaliza'
-	DEPARTMENT = "${params.APP_DEPARTMENT}"
+        DEPARTMENT = "${params.APP_DEPARTMENT}"
     }
 
 
