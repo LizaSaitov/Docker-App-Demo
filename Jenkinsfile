@@ -17,7 +17,7 @@ pipeline {
             - name: DOCKER_TLS_CERTDIR
               value: ""
           - name: helm
-	    image: alpine/helm:3.14.4
+            image: alpine/helm:3.14.4
             command: ["cat"]
             tty: true
         """
