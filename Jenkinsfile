@@ -66,10 +66,17 @@ pipeline {
 
         stage('Test') {
             steps {
-                echo 'Testing...'
-                sh 'echo "Tests passed successfully"'
+                container('docker'){
+                    sh '''
+                        docker run -d --name smoke-${BUILD_NUMBER} ${DOCKERHUB_USER}/${APP_NAME}:${BUILD_NUMBER}
+                        sleep 5
+                        docker exec smoke-${BUILD_NUMBER} python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8080/').read())"
+                        docker rm -f smoke-${BUILD_NUMBER}
+                    '''
+                }
             }
         }
+
 
         stage('Deploy') {
             steps {
@@ -87,26 +94,26 @@ pipeline {
         }
     stage('Update & Push GitOps') {
         steps {
-            withCredentials([
-                usernamePassword(
-                    credentialsId: 'github-credentials', 
-                    usernameVariable: 'GIT_USER', 
-                    passwordVariable: 'GIT_TOKEN' )]) 
-                    {
-                sh '''
-                    rm -rf gitops
-                    git clone https://${GIT_USER}:${GIT_TOKEN}@github.com/LizaSaitov/GitOps-Project.git gitops
-                    cd gitops
-                    cp -n env/qa/values.yaml env/qa/${APP_NAME}.yaml
-                    sed -i "s/tag: .*/tag: \"${BUILD_NUMBER}\"/" helmchart/values.yaml 
-                    sed -i "s/tag: .*/tag: \"${BUILD_NUMBER}\"/" env/qa/${APP_NAME}.yaml
-                    helm template env-qa helmchart -f env/qa/${APP_NAME}.yaml
-                    git config user.name "Jenkins User"
-                    git config user.email "jenkins@user.com"
-                    git add env/${APP_NAME}.yaml 
-                    git commit -m "Update image tag to ${BUILD_NUMBER} [skip ci]" || echo "Tag number updated"
-                    git push https://${GIT_USER}:${GIT_TOKEN}@github.com/LizaSaitov/GitOps-Project.git main
-                '''
+            container('helm') {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'github-credentials', 
+                        usernameVariable: 'GIT_USER', 
+                        passwordVariable: 'GIT_TOKEN' )]) 
+                        {
+                    sh '''
+                        rm -rf gitops
+                        git clone https://${GIT_USER}:${GIT_TOKEN}@github.com/LizaSaitov/GitOps-Project.git gitops
+                        mkdir -p gitops/env/qa/
+                        helm template ${APP_NAME} ./helmchart --set pods.tag=${BUILD_NUMBER} \
+                        > gitops/env/qa/${APP_NAME}.yaml
+                        git config user.name "Jenkins User"
+                        git config user.email "jenkins@user.com"
+                        git add env/qa/${APP_NAME}.yaml 
+                        git commit -m "Update image tag to ${BUILD_NUMBER} [skip ci]" || echo "No changes"
+                        git push https://${GIT_USER}:${GIT_TOKEN}@github.com/LizaSaitov/GitOps-Project.git main
+                    '''
+                }
             }
         }
     }
