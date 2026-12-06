@@ -43,8 +43,6 @@ pipeline {
 	    }
 	}
 	
-
-    stages {
         stage('Build') {
             steps {
                 container('docker'){
