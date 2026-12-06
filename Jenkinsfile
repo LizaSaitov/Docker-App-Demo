@@ -26,12 +26,15 @@ pipeline {
 
     parameters {
         string(name: 'APP_PARM', defaultValue: 'docker-app-demo', description: 'Application Name')
+	string(name: 'APP_DEPARTMENT', defaultValue: 'hr', description: 'Department Name')
     }
 
     environment {
         APP_NAME = "${params.APP_PARM}"
         DOCKERHUB_USER = 'lizaaliza'
+	DEPARTMENT = "${params.APP_DEPARTMENT}"
     }
+
 
     stages {
         stage('Checkout') {
@@ -104,12 +107,12 @@ pipeline {
                     sh '''
                         rm -rf gitops
                         git clone https://${GIT_USER}:${GIT_TOKEN}@github.com/LizaSaitov/GitOps-Project.git gitops
-                        mkdir -p gitops/env/qa/
+                        mkdir -p gitops/systems/${DEPARTMENT}/qa
                         helm template ${APP_NAME} ./helmchart --set pods.tag=${BUILD_NUMBER} \
-                        > gitops/env/qa/${APP_NAME}.yaml
+                        > gitops/systems/${DEPARTMENT}/qa${APP_NAME}.yaml
                         git config user.name "Jenkins User"
                         git config user.email "jenkins@user.com"
-                        git add env/qa/${APP_NAME}.yaml 
+                        git add systems/${DEPARTMENT}/qa${APP_NAME}.yaml 
                         git commit -m "Update image tag to ${BUILD_NUMBER} [skip ci]" || echo "No changes"
                         git push https://${GIT_USER}:${GIT_TOKEN}@github.com/LizaSaitov/GitOps-Project.git main
                     '''
