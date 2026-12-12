@@ -123,4 +123,15 @@ pipeline {
         }
     }
     }
+    post {
+        success {
+            slackSend(channel: '#devops-project', color: 'good',
+                message: "${env.APP_NAME} build #${env.BUILD_NUMBER} succeeded: ${env.BUILD_URL}")
+        }
+        failure {
+            slackSend(channel: '#devops-project', color: 'danger',
+                message: "${env.APP_NAME} build #${env.BUILD_NUMBER} failed: ${env.BUILD_URL}")
+        }
+    }
+
 }
